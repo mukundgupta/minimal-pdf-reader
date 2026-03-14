@@ -14,8 +14,8 @@ if (cliFile && fs.existsSync(cliFile)) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1000,
-    height: 800,
+    width: 800,
+    height: 600,
     frame: false,
     backgroundColor: "#00000000",
     backgroundMaterial: "mica",

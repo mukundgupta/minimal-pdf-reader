@@ -19,33 +19,19 @@ const pageContainer = document.getElementById("page-container")
 const dropZone = document.getElementById("drop-zone")
 const fileInput = document.getElementById("file-input")
 const openBtn = document.getElementById("open-btn")
-const zoomInBtn = document.getElementById("zoom-in")
-const zoomOutBtn = document.getElementById("zoom-out")
-const zoomFitBtn = document.getElementById("zoom-fit")
-const zoomLevel = document.getElementById("zoom-level")
-const pageInfo = document.getElementById("page-info")
 const closeBtn = document.getElementById("close")
 const minimizeBtn = document.getElementById("minimize")
 const maximizeBtn = document.getElementById("maximize")
-const fullscreenBtn = document.getElementById("fullscreen-btn")
 const titlebar = document.getElementById("titlebar")
 const floatingCapsule = document.getElementById("floating-capsule")
-const tabsScroll = document.getElementById("tabs-scroll")
-const tabAddBtn = document.getElementById("tab-add")
-const tabsToggle = document.getElementById("tabs-toggle")
-const tabBar = document.getElementById("tab-bar")
 const capZoomIn = document.getElementById("cap-zoom-in")
 const capZoomOut = document.getElementById("cap-zoom-out")
 const capZoomLevel = document.getElementById("cap-zoom-level")
 const capFit = document.getElementById("cap-fit")
 const capPageInfo = document.getElementById("cap-page-info")
-const capExit = document.getElementById("cap-exit-fs")
 const capTabsToggle = document.getElementById("cap-tabs-toggle")
 const capTabs = document.getElementById("cap-tabs")
 const capTabsDivider = document.querySelector(".cap-tabs-divider")
-const capAddTab = document.getElementById("cap-add-tab")
-const pageJump = document.getElementById("page-jump")
-const pageInput = document.getElementById("page-input")
 const capPageJump = document.getElementById("cap-page-jump")
 const capPageInput = document.getElementById("cap-page-input")
 const minimap = document.getElementById("minimap")
@@ -71,9 +57,6 @@ minimizeBtn.addEventListener("click", () => window.electronAPI.minimize())
 maximizeBtn.addEventListener("click", () => window.electronAPI.maximize())
 
 // ── Tabs toggle ──
-tabsToggle.addEventListener("click", () => {
-  tabBar.classList.toggle("visible")
-})
 capTabsToggle.addEventListener("click", () => {
   capTabs.classList.toggle("visible")
   capTabsDivider.classList.toggle("visible")
@@ -89,8 +72,6 @@ async function openViaDialog() {
 }
 
 openBtn.addEventListener("click", openViaDialog)
-tabAddBtn.addEventListener("click", openViaDialog)
-capAddTab.addEventListener("click", openViaDialog)
 fileInput.addEventListener("change", async (e) => {
   for (const file of e.target.files) {
     const buf = await file.arrayBuffer()
@@ -154,7 +135,7 @@ function closeTab(id) {
     minimap.classList.remove("visible")
     showDropZone()
     updateZoomDisplay()
-    updatePageInfoDisplay("", "")
+    updatePageInfoDisplay("")
   } else if (activeTabId === id) {
     const newIdx = Math.min(idx, tabs.length - 1)
     switchTab(tabs[newIdx].id)
@@ -184,27 +165,15 @@ async function switchTab(id) {
 }
 
 function renderTabBar() {
-  tabsScroll.innerHTML = ""
   capTabs.innerHTML = ""
   for (const tab of tabs) {
-    // Titlebar tab
     const el = document.createElement("div")
-    el.className = "tab" + (tab.id === activeTabId ? " active" : "")
-    el.innerHTML = `<span class="tab-name">${escHtml(tab.name)}</span><span class="tab-close">✕</span>`
-    el.querySelector(".tab-name").addEventListener("click", () => switchTab(tab.id))
-    el.querySelector(".tab-close").addEventListener("click", (e) => { e.stopPropagation(); closeTab(tab.id) })
-    tabsScroll.appendChild(el)
-
-    // Capsule tab
-    const capEl = document.createElement("div")
-    capEl.className = "cap-tab" + (tab.id === activeTabId ? " active" : "")
-    capEl.textContent = tab.name
-    capEl.addEventListener("click", () => switchTab(tab.id))
-    capTabs.appendChild(capEl)
+    el.className = "cap-tab" + (tab.id === activeTabId ? " active" : "")
+    el.textContent = tab.name
+    el.addEventListener("click", () => switchTab(tab.id))
+    capTabs.appendChild(el)
   }
 }
-
-function escHtml(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML }
 
 function showDropZone() {
   if (!document.getElementById("drop-zone")) {
@@ -221,9 +190,6 @@ function hideDropZone() {
 }
 
 // ── Zoom ──
-zoomInBtn.addEventListener("click", () => setZoom(getScale() + ZOOM_STEP))
-zoomOutBtn.addEventListener("click", () => setZoom(getScale() - ZOOM_STEP))
-zoomFitBtn.addEventListener("click", () => fitWidth())
 capZoomIn.addEventListener("click", () => setZoom(getScale() + ZOOM_STEP))
 capZoomOut.addEventListener("click", () => setZoom(getScale() - ZOOM_STEP))
 capFit.addEventListener("click", () => fitWidth())
@@ -244,9 +210,7 @@ viewer.addEventListener("wheel", (e) => {
 }, { passive: false })
 
 function updateZoomDisplay() {
-  const text = Math.round(getScale() * 100) + "%"
-  zoomLevel.textContent = text
-  capZoomLevel.textContent = text
+  capZoomLevel.textContent = Math.round(getScale() * 100) + "%"
 }
 
 function setZoom(newScale) {
@@ -298,9 +262,8 @@ async function renderPDF(tab) {
 }
 
 // ── Page info ──
-function updatePageInfoDisplay(text1, text2) {
-  pageInfo.textContent = text1
-  capPageInfo.textContent = text2 || text1
+function updatePageInfoDisplay(text) {
+  capPageInfo.textContent = text
 }
 
 function updatePageInfo() {
@@ -313,19 +276,17 @@ function updatePageInfo() {
     if (canvases[i].offsetTop - pageContainer.offsetTop <= top) cur = i + 1
   }
   const text = `Page ${cur} of ${tab.pdf.numPages}`
-  updatePageInfoDisplay(text, text)
+  updatePageInfoDisplay(text)
 }
 viewer.addEventListener("scroll", updatePageInfo)
 
 // ── Fullscreen ──
-fullscreenBtn.addEventListener("click", () => toggleFullscreen())
-capExit.addEventListener("click", () => toggleFullscreen())
+document.getElementById("cap-fullscreen").addEventListener("click", () => toggleFullscreen())
 
 function toggleFullscreen() {
   isFullscreen = !isFullscreen
   document.body.classList.toggle("fullscreen", isFullscreen)
   window.electronAPI.toggleFullscreen()
-  isFullscreen ? showCapsule() : hideCapsule()
   setTimeout(() => fitWidth(), 150)
 }
 
@@ -338,18 +299,21 @@ function resetTitlebarTimer() {
   titlebarTimeout = setTimeout(() => titlebar.classList.remove("visible"), HIDE_DELAY)
 }
 function showCapsule() { floatingCapsule.classList.add("visible"); resetCapsuleTimer() }
-function hideCapsule() { floatingCapsule.classList.remove("visible"); if (capsuleTimeout) clearTimeout(capsuleTimeout) }
 function resetCapsuleTimer() {
   if (capsuleTimeout) clearTimeout(capsuleTimeout)
   capsuleTimeout = setTimeout(() => floatingCapsule.classList.remove("visible"), HIDE_DELAY)
 }
 
-document.addEventListener("mousemove", () => { isFullscreen ? showCapsule() : showTitlebar() })
+document.addEventListener("mousemove", () => {
+  if (!isFullscreen) showTitlebar()
+  showCapsule()
+})
 floatingCapsule.addEventListener("mouseenter", () => { if (capsuleTimeout) clearTimeout(capsuleTimeout) })
-floatingCapsule.addEventListener("mouseleave", () => { if (isFullscreen) resetCapsuleTimer() })
+floatingCapsule.addEventListener("mouseleave", () => resetCapsuleTimer())
 titlebar.addEventListener("mouseenter", () => { if (titlebarTimeout) clearTimeout(titlebarTimeout) })
 titlebar.addEventListener("mouseleave", () => resetTitlebarTimer())
 showTitlebar()
+showCapsule()
 
 // ── Tab switcher modal ──
 let switcherOpen = false
@@ -532,7 +496,6 @@ function setupPageJump(wrapper, input, infoSpan) {
   })
   input.addEventListener("blur", () => wrapper.classList.remove("editing"))
 }
-setupPageJump(pageJump, pageInput, pageInfo)
 setupPageJump(capPageJump, capPageInput, capPageInfo)
 
 function goToPage(num) {
