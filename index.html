@@ -1,0 +1,411 @@
+<!doctype html>
+<html>
+  <head>
+    <title>PDF Reader</title>
+  </head>
+  <body>
+    <div class="titlebar" id="titlebar">
+      <div class="titlebar-top">
+        <div class="title">PDF Reader</div>
+        <div class="toolbar">
+          <button id="open-btn" title="Open PDF">📂 Open</button>
+          <button id="zoom-out" title="Zoom Out">−</button>
+          <span id="zoom-level">100%</span>
+          <button id="zoom-in" title="Zoom In">+</button>
+          <button id="zoom-fit" title="Fit Width">Fit</button>
+          <button id="fullscreen-btn" title="Fullscreen">⛶</button>
+          <button id="tabs-toggle" title="Show Tabs">⊞</button>
+          <span class="page-jump" id="page-jump">
+            <span id="page-info" title="Click to jump to page"></span>
+            <input id="page-input" type="number" min="1" />
+          </span>
+        </div>
+        <div class="window-controls">
+          <button id="minimize" title="Minimize">─</button>
+          <button id="maximize" title="Maximize">□</button>
+          <button id="close" title="Close">✕</button>
+        </div>
+      </div>
+      <div class="tab-bar" id="tab-bar">
+        <button class="tab-add" id="tab-add" title="Open new PDF">+</button>
+        <div class="tabs-scroll" id="tabs-scroll"></div>
+      </div>
+    </div>
+
+    <div id="viewer">
+      <div id="page-container">
+        <div id="drop-zone">
+          <div class="drop-content">
+            <div class="drop-icon">📄</div>
+            <p>Drop a PDF here or click Open to get started</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating capsule for fullscreen mode -->
+    <div id="floating-capsule">
+      <button id="cap-add-tab" class="tab-add" title="Open new PDF">+</button>
+      <button id="cap-tabs-toggle" title="Show Tabs">⊞</button>
+      <span class="cap-divider cap-tabs-divider"></span>
+      <div id="cap-tabs" class="cap-tabs"></div>
+      <button id="cap-zoom-out" title="Zoom Out">−</button>
+      <span id="cap-zoom-level">100%</span>
+      <button id="cap-zoom-in" title="Zoom In">+</button>
+      <button id="cap-fit" title="Fit Width">Fit</button>
+      <span class="cap-divider"></span>
+      <span class="page-jump" id="cap-page-jump">
+        <span id="cap-page-info" title="Click to jump to page"></span>
+        <input id="cap-page-input" type="number" min="1" />
+      </span>
+      <span class="cap-divider"></span>
+      <button id="cap-exit-fs" title="Exit Fullscreen">✕</button>
+    </div>
+
+    <div id="minimap">
+      <div id="minimap-pages"></div>
+      <div id="minimap-viewport"></div>
+    </div>
+
+    <div id="tab-switcher" class="tab-switcher">
+      <div id="tab-switcher-list"></div>
+    </div>
+
+    <input type="file" id="file-input" accept=".pdf" multiple hidden />
+    <script type="module" src="renderer.js"></script>
+  </body>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: transparent;
+      color: white;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+      overflow: hidden;
+    }
+    body { background: transparent; overflow: hidden; }
+
+    /* ── Glass titlebar ── */
+    .titlebar {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 100;
+      background: linear-gradient(180deg, rgba(60,60,65,0.45) 0%, rgba(35,35,40,0.4) 100%);
+      backdrop-filter: blur(40px) saturate(200%) brightness(1.1);
+      -webkit-backdrop-filter: blur(40px) saturate(200%) brightness(1.1);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 12px rgba(0,0,0,0.25);
+      opacity: 0; transform: translateY(-100%); pointer-events: none;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+    .titlebar.visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    body.fullscreen .titlebar { opacity: 0; transform: translateY(-100%); pointer-events: none; }
+
+    .titlebar-top {
+      height: 40px;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0 14px;
+      -webkit-app-region: drag;
+    }
+    .title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); letter-spacing: 0.3px; }
+
+    /* ── Toolbar ── */
+    .toolbar {
+      display: flex; align-items: center; gap: 4px;
+      -webkit-app-region: no-drag;
+    }
+    .toolbar button {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.82);
+      padding: 4px 10px; border-radius: 7px; cursor: pointer;
+      font-size: 12px; font-weight: 500;
+      transition: all 0.2s ease;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .toolbar button:hover {
+      background: rgba(255,255,255,0.16);
+      border-color: rgba(255,255,255,0.18); color: #fff;
+    }
+    .toolbar button:active { background: rgba(255,255,255,0.08); transform: scale(0.96); }
+    #zoom-level { font-size: 11px; min-width: 42px; text-align: center; color: rgba(255,255,255,0.45); font-variant-numeric: tabular-nums; }
+
+    /* ── Page info / jump ── */
+    #page-info, #cap-page-info {
+      font-size: 11px; color: rgba(255,255,255,0.35);
+      margin-left: 10px; font-variant-numeric: tabular-nums; cursor: pointer;
+    }
+    #page-info:hover, #cap-page-info:hover { color: rgba(255,255,255,0.6); }
+    .page-jump { position: relative; display: inline-flex; align-items: center; }
+    .page-jump input {
+      display: none; width: 48px; margin-left: 10px; padding: 2px 6px;
+      font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums;
+      color: white; background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 5px;
+      outline: none; text-align: center; -moz-appearance: textfield;
+    }
+    .page-jump input::-webkit-inner-spin-button,
+    .page-jump input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .page-jump.editing input { display: inline-block; }
+    .page-jump.editing span { display: none; }
+
+    /* ── Tab bar ── */
+    .tab-bar {
+      display: flex; align-items: center;
+      padding: 0 14px;
+      -webkit-app-region: no-drag;
+      gap: 4px;
+      max-height: 0; opacity: 0;
+      overflow: hidden;
+      transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.25s ease;
+    }
+    .tab-bar.visible {
+      max-height: 36px; opacity: 1;
+      padding: 0 14px 4px;
+    }
+    .tabs-scroll {
+      display: flex; gap: 3px;
+      overflow-x: auto; flex: 1;
+      scrollbar-width: none;
+    }
+    .tabs-scroll::-webkit-scrollbar { display: none; }
+    .tab {
+      display: flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 6px;
+      font-size: 11px; color: rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.04);
+      border: 1px solid transparent;
+      cursor: pointer; white-space: nowrap;
+      transition: all 0.15s ease; max-width: 160px;
+      flex-shrink: 0;
+    }
+    .tab:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+    .tab.active {
+      background: rgba(255,255,255,0.1);
+      border-color: rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.9);
+    }
+    .tab-name { overflow: hidden; text-overflow: ellipsis; }
+    .tab-close {
+      font-size: 10px; opacity: 0; width: 14px; height: 14px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 3px; transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+    .tab:hover .tab-close { opacity: 0.5; }
+    .tab-close:hover { opacity: 1 !important; background: rgba(224,64,64,0.6); color: white; }
+    .tab-add {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.4); width: 24px; height: 24px;
+      border-radius: 6px; cursor: pointer; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s ease; flex-shrink: 0;
+    }
+    .tab-add:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
+
+    /* ── Window controls ── */
+    .window-controls { display: flex; gap: 4px; -webkit-app-region: no-drag; }
+    .window-controls button {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.5); font-size: 13px; cursor: pointer;
+      width: 32px; height: 28px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 6px; transition: all 0.2s ease;
+    }
+    .window-controls button:hover { background: rgba(255,255,255,0.12); color: white; }
+    .window-controls #close:hover { background: rgba(224,64,64,0.8); border-color: rgba(224,64,64,0.3); color: white; }
+
+    /* ── Viewer ── */
+    #viewer {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      overflow-y: auto; overflow-x: auto;
+      padding: 20px 0 30px; scroll-behavior: smooth;
+    }
+    #page-container { will-change: transform; }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      display: flex; align-items: center; justify-content: center;
+      height: calc(100vh - 120px); margin: 0 40px;
+      border: 2px dashed rgba(255,255,255,0.1); border-radius: 14px;
+      cursor: pointer; transition: all 0.25s ease;
+      background: rgba(255,255,255,0.01);
+    }
+    #drop-zone:hover { border-color: rgba(255,255,255,0.15); background: rgba(255,255,255,0.02); }
+    #drop-zone.drag-over { border-color: rgba(90,156,245,0.6); background: rgba(90,156,245,0.04); }
+    .drop-content { text-align: center; opacity: 0.4; }
+    .drop-icon { font-size: 48px; margin-bottom: 12px; }
+    .drop-content p { font-size: 14px; font-weight: 400; }
+
+    canvas {
+      display: block; margin: 20px auto; background: white;
+      box-shadow: 0 2px 20px rgba(0,0,0,0.45); border-radius: 2px;
+    }
+
+    /* ── Floating capsule ── */
+    #floating-capsule {
+      position: fixed; bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 200; display: flex; align-items: center;
+      gap: 6px; padding: 8px 16px; border-radius: 50px;
+      background: linear-gradient(135deg, rgba(50,50,55,0.4) 0%, rgba(30,30,35,0.35) 100%);
+      backdrop-filter: blur(48px) saturate(200%) brightness(1.15);
+      -webkit-backdrop-filter: blur(48px) saturate(200%) brightness(1.15);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 32px rgba(0,0,0,0.35);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #floating-capsule.visible { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+    #floating-capsule button {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.8); padding: 5px 12px; border-radius: 6px;
+      cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s ease;
+    }
+    #floating-capsule button:hover { background: rgba(255,255,255,0.18); color: #fff; }
+    #floating-capsule button:active { transform: scale(0.95); }
+    #cap-exit-fs { margin-left: 2px; }
+    #cap-exit-fs:hover { background: rgba(224,64,64,0.7) !important; color: white !important; }
+    #cap-zoom-level, #cap-page-info { font-size: 11px; color: rgba(255,255,255,0.5); font-variant-numeric: tabular-nums; min-width: 36px; text-align: center; }
+    .cap-divider { width: 1px; height: 16px; background: rgba(255,255,255,0.1); margin: 0 4px; }
+
+    /* ── Capsule tabs ── */
+    .cap-tabs {
+      display: flex; gap: 3px; align-items: center;
+      max-width: 0; opacity: 0; overflow: hidden;
+      transition: max-width 0.3s ease, opacity 0.2s ease;
+    }
+    .cap-tabs.visible {
+      max-width: 400px; opacity: 1;
+    }
+    .cap-tabs-divider {
+      max-width: 0; opacity: 0; overflow: hidden; margin: 0;
+      transition: max-width 0.2s ease, opacity 0.2s ease, margin 0.2s ease;
+    }
+    .cap-tabs.visible ~ .cap-tabs-divider,
+    .cap-tabs-divider.visible {
+      max-width: 1px; opacity: 1; margin: 0 4px;
+    }
+    .cap-tab {
+      padding: 3px 8px; border-radius: 5px;
+      font-size: 10px; color: rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.06);
+      cursor: pointer; white-space: nowrap;
+      transition: all 0.15s ease; max-width: 120px;
+      overflow: hidden; text-overflow: ellipsis;
+      border: 1px solid transparent;
+    }
+    .cap-tab:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.8); }
+    .cap-tab.active {
+      background: rgba(255,255,255,0.14);
+      border-color: rgba(255,255,255,0.12);
+      color: rgba(255,255,255,0.95);
+    }
+
+    /* ── Minimap ── */
+    #minimap {
+      position: fixed; top: 0; right: 0; bottom: 0;
+      width: 80px; z-index: 90;
+      padding: 10px 6px;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(20px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+    #minimap.visible {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    #minimap-pages {
+      display: flex; flex-direction: column; gap: 4px;
+      position: relative;
+    }
+    #minimap-pages canvas {
+      display: block; width: 100%; height: auto;
+      margin: 0; box-shadow: none; border-radius: 2px;
+      cursor: pointer;
+      opacity: 0.5;
+      transition: opacity 0.15s ease;
+      background: rgba(255,255,255,0.9);
+    }
+    #minimap-pages canvas:hover { opacity: 0.8; }
+    #minimap-pages canvas.minimap-active { opacity: 1; }
+    #minimap-viewport {
+      position: absolute; left: 4px; right: 4px;
+      border: 1.5px solid rgba(120,160,255,0.5);
+      background: rgba(120,160,255,0.06);
+      border-radius: 2px;
+      pointer-events: none;
+      transition: top 0.1s ease, height 0.1s ease;
+    }
+
+    /* ── Scrollbar ── */
+    #viewer::-webkit-scrollbar { width: 8px; }
+    #viewer::-webkit-scrollbar-track { background: transparent; }
+    #viewer::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+    #viewer::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    /* ── Tab switcher modal ── */
+    .tab-switcher {
+      position: fixed; inset: 0; z-index: 500;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.4);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+    .tab-switcher.visible {
+      opacity: 1; pointer-events: auto;
+    }
+    #tab-switcher-list {
+      display: flex; gap: 8px; padding: 16px;
+      background: linear-gradient(135deg, rgba(50,50,55,0.5) 0%, rgba(30,30,35,0.45) 100%);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      box-shadow: 0 12px 48px rgba(0,0,0,0.5);
+      max-width: 80vw;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    #tab-switcher-list::-webkit-scrollbar { display: none; }
+    .switcher-item {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 6px; padding: 10px 12px;
+      border-radius: 10px; cursor: pointer;
+      border: 2px solid transparent;
+      transition: all 0.15s ease;
+      min-width: 100px; max-width: 140px;
+    }
+    .switcher-item:hover { background: rgba(255,255,255,0.06); }
+    .switcher-item.selected {
+      background: rgba(255,255,255,0.08);
+      border-color: rgba(120,160,255,0.5);
+    }
+    .switcher-thumb {
+      width: 100px; height: 130px;
+      background: rgba(255,255,255,0.9);
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .switcher-thumb canvas {
+      display: block; width: 100%; height: 100%;
+      object-fit: cover; margin: 0; box-shadow: none;
+      background: white;
+    }
+    .switcher-name {
+      font-size: 10px; color: rgba(255,255,255,0.6);
+      text-align: center; max-width: 120px;
+      overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .switcher-item.selected .switcher-name { color: rgba(255,255,255,0.95); }
+  </style>
+</html>

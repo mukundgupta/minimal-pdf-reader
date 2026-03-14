@@ -1,0 +1,36 @@
+{
+  "name": "pdf-reader-project",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^41.0.2",
+    "electron-builder": "^26.8.1"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^5.5.207"
+  },
+  "build": {
+    "appId": "com.yourname.pdfreader",
+    "win": {
+      "target": "nsis",
+      "fileAssociations": [
+        {
+          "ext": "pdf",
+          "name": "PDF Document",
+          "description": "PDF Document",
+          "role": "Viewer"
+        }
+      ]
+    }
+  }
+}
